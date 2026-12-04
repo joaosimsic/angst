@@ -42,7 +42,7 @@ in
             in
             config.lib.nixGL.wrap base;
           configPath = ".mozilla/firefox";
-          policies = policies.common // policies.homeExtra;
+          policies = policies.common // policies.homeExtra // { Preferences = settings; };
           profiles.default = {
             id = 0;
             name = "default";
@@ -74,6 +74,8 @@ in
           };
         };
         xdg.configFile = {
+          "firefox/userChrome.css".text = userChrome;
+          "firefox/userContent.css".text = userContent;
           "tridactyl/tridactylrc".text = tridactyl.rc;
           "tridactyl/themes/angst.css".text = tridactyl.css;
         };

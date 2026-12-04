@@ -2,6 +2,8 @@
 {
   "browser.startup.homepage" = "about:home";
   "browser.startup.page" = 1;
+  "browser.link.open_newwindow" = 3;
+  "browser.link.open_newwindow.restriction" = 0;
   "browser.newtabpage.enabled" = true;
   "browser.startup.homepage_override.mstone" = "ignore";
   "browser.toolbars.bookmarks.visibility" = "always";
@@ -23,6 +25,7 @@
   "browser.tabs.loadDivertedInBackground" = true;
   "toolkit.legacyUserProfileCustomizations.stylesheets" = true;
   "browser.uidensity" = 0;
+  "extensions.activeThemeID" = "firefox-compact-dark@mozilla.org";
   "browser.theme.toolbar-theme" = theme.toolbarThemeVal;
   "browser.theme.content-theme" = theme.contentThemeVal;
   "browser.in-content.dark-mode" = theme.isDark;

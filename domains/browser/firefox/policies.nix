@@ -54,6 +54,13 @@ in
         installation_mode = "force_installed";
         install_url = "https://addons.mozilla.org/firefox/downloads/latest/darkreader/latest.xpi";
       };
+      "@per-tab-volume-control-release" = {
+        installation_mode = "force_installed";
+        install_url = "https://addons.mozilla.org/firefox/downloads/latest/per-tab-volume-control-xpi/latest.xpi";
+      };
+      "audible-play-in-tab@ApexAlaska.addons.mozilla.org" = {
+        installation_mode = "blocked";
+      };
     };
   };
 }
