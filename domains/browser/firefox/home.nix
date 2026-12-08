@@ -49,19 +49,6 @@ in
             isDefault = true;
             inherit settings;
             inherit userChrome userContent;
-            extensions.settings."addon@darkreader.org" = {
-              force = true;
-              settings = {
-                enabledByDefault = true;
-                enabledFor = [ ];
-                disabledFor = [
-                  "github.com"
-                  "*.github.com"
-                  "http://*"
-                ];
-                syncSettings = false;
-              };
-            };
           };
         };
         home = {
@@ -74,8 +61,6 @@ in
           };
         };
         xdg.configFile = {
-          "firefox/userChrome.css".text = userChrome;
-          "firefox/userContent.css".text = userContent;
           "tridactyl/tridactylrc".text = tridactyl.rc;
           "tridactyl/themes/angst.css".text = tridactyl.css;
         };

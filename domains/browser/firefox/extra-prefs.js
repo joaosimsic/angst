@@ -83,27 +83,6 @@ try {
     defaults.setStringPref(IDLE_ALLOWLIST_PREF, IDLE_DEFAULT_ALLOWLIST);
   } catch (_) {}
 
-  const registerGlobalSheet = (relPath) => {
-    try {
-      const file = Services.dirsvc.get(
-        "Home",
-        Components.interfaces.nsIFile
-      ).clone();
-      file.appendRelativePath(relPath);
-      if (!file.exists()) return;
-      const uri = Services.io.newFileURI(file);
-      const sss = Components.classes[
-        "@mozilla.org/content/style-sheet-service;1"
-      ].getService(Components.interfaces.nsIStyleSheetService);
-      if (!sss.sheetRegistered(uri, sss.USER_SHEET)) {
-        sss.loadAndRegisterSheet(uri, sss.USER_SHEET);
-      }
-    } catch (_) {}
-  };
-
-  registerGlobalSheet(".config/firefox/userChrome.css");
-  registerGlobalSheet(".config/firefox/userContent.css");
-
   const prefBool = (name, fallback) => {
     try {
       return Services.prefs.getBoolPref(name, fallback);
