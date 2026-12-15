@@ -138,6 +138,7 @@
     "box"
     "intelligence/backend"
     "intelligence/frontend"
+    "pjsip"
   ];
   secrets = {
     scopes = [
