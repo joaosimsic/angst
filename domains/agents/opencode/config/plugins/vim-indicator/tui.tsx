@@ -24,6 +24,21 @@ const label = (mode: VimMode) => {
   return "INSERT"
 }
 
+const indicatorColor = (tabMode: boolean, mode: VimMode, theme: Theme) => {
+  if (tabMode) return theme.text.feedback.warning.base
+  switch (mode) {
+    case "normal":
+      return theme.text.action.primary.base
+    case "visual":
+    case "visual-line":
+    case "visual-chat":
+    case "visual-copy":
+      return theme.text.feedback.warning.base
+    default:
+      return theme.text.feedback.info.base
+  }
+}
+
 export function createVimIndicatorPlugin() {
   return {
     id: "angst.vim-indicator",
@@ -37,14 +52,9 @@ export function createVimIndicatorPlugin() {
         append: "prompt.footer.status",
         render: () => {
           const value = mode()
-          const theme = context.theme
-          const color =
-            value === "normal"
-              ? theme.text.action.primary.base
-              : value === "visual" || value === "visual-line" || value === "visual-chat" || value === "visual-copy"
-                ? theme.text.feedback.warning.base
-                : theme.text.feedback.info.base
-          return <text fg={color}>{hydra() ? "TAB" : label(value)}</text>
+          const tabMode = hydra()
+          const color = indicatorColor(tabMode, value, context.theme)
+          return <text fg={color}>{tabMode ? "TAB" : label(value)}</text>
         },
       })
 

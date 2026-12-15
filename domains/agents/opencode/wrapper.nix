@@ -22,6 +22,9 @@ pkgs.writeShellApplication {
     fi
 
     export OPENCODE_DISABLE_AUTOUPDATE=true
+    export LD_LIBRARY_PATH="${
+      pkgs.lib.makeLibraryPath [ pkgs.libxcb ]
+    }''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     exec ${opencodePackage}/bin/opencode "$@"
   '';
 }
