@@ -6,8 +6,8 @@ import {
   formatRequests,
   parseUsage,
   usageRow,
-} from "../domains/agents/opencode/config/tui-plugins/usage-format.ts"
-import { GO_EST_REQUESTS_5H, estRequests5h } from "../domains/agents/opencode/config/tui-plugins/usage-models.ts"
+} from "../domains/agents/opencode/config/plugins/usage/usage-format.ts"
+import { GO_EST_REQUESTS_5H, estRequests5h } from "../domains/agents/opencode/config/plugins/usage/usage-models.ts"
 
 const response = {
   usage: {

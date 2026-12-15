@@ -1,8 +1,8 @@
-import { CopyVisual } from "../domains/agents/opencode/config/tui-plugins/vim-copy.ts"
+import { CopyVisual } from "../domains/agents/opencode/config/plugins/session-nav/vim-copy.ts"
 import { describe, expect, test } from "bun:test"
-import plugin from "../domains/agents/opencode/config/tui-plugins/session-nav.ts"
-import { ChatVisual } from "../domains/agents/opencode/config/tui-plugins/vim-chat.ts"
-import { getMode } from "../domains/agents/opencode/config/tui-plugins/vim-mode.ts"
+import plugin from "../domains/agents/opencode/config/plugins/session-nav/tui.ts"
+import { ChatVisual } from "../domains/agents/opencode/config/plugins/session-nav/vim-chat.ts"
+import { getMode, publishMode, subscribeMode } from "../domains/agents/opencode/config/plugins/session-nav/vim-mode.ts"
 
 type KeyInput = {
   name: string
@@ -241,60 +241,39 @@ function fakeChatRenderer() {
 }
 
 type HarnessOptions = {
-  route?: { name: string; params?: { sessionID?: unknown } }
-  status?: { type?: string }
+  route?: { type: string; sessionID?: string; id?: string; name?: string }
+  status?: "idle" | "running"
   permissions?: readonly unknown[]
   questions?: readonly unknown[]
-  dialogOpen?: boolean
   mode?: string
   prompt?: Prompt | null
-  messages?: readonly { id: string; role: string }[]
-  parts?: Record<string, readonly { type?: string; text?: string; synthetic?: boolean }[]>
+  messages?: readonly any[]
   renderer?: any
 }
 
 function harness(options: HarnessOptions = {}) {
   const state = {
-    route: options.route ?? { name: "session", params: { sessionID: "s" } },
-    status: options.status ?? { type: "idle" },
+    route: options.route ?? { type: "session", sessionID: "s" },
+    status: options.status ?? "idle",
     permissions: options.permissions ?? [],
     questions: options.questions ?? [],
-    dialogOpen: options.dialogOpen ?? false,
     mode: options.mode ?? "base",
     prompt: options.prompt === undefined ? null : options.prompt,
     messages: options.messages ?? [],
-    parts: options.parts ?? {},
   }
   const dispatches: string[] = []
   const toasts: Array<{ message: string }> = []
-  const intercepts: Array<(ctx: any) => void> = []
   const events = new Map<string, Set<(event: any) => void>>()
-  const disposers: Array<() => void> = []
+  let layer: { commands?: Array<Record<string, any>> } | undefined
 
   const api = {
-    route: {
-      get current() {
-        return state.route
-      },
-    },
-    mode: { current: () => state.mode },
-    state: {
-      session: {
-        status: () => state.status,
-        permission: () => state.permissions,
-        question: () => state.questions,
-        messages: () => state.messages,
-      },
-      part: (id: string) => state.parts[id] ?? [],
-    },
-    ui: {
-      dialog: {
-        get open() {
-          return state.dialogOpen
-        },
-      },
-      toast(input: { message: string }) {
-        toasts.push(input)
+    location: undefined,
+    theme: {
+      text: {
+        base: "#fff",
+        muted: "#aaa",
+        action: { primary: { base: "#fff" } },
+        feedback: { warning: { base: "#ff0" }, info: { base: "#0ff" } },
       },
     },
     renderer: {
@@ -305,24 +284,26 @@ function harness(options: HarnessOptions = {}) {
       ...options.renderer,
     },
     keymap: {
-      createKeyMatcher: (key: string) => (event: { name: string }) => event.name === key,
-      intercept(_name: string, fn: (ctx: any) => void) {
-        intercepts.push(fn)
-        return () => {
-          const index = intercepts.indexOf(fn)
-          if (index >= 0) intercepts.splice(index, 1)
-        }
+      layer(factory: () => any) {
+        layer = factory()
       },
-      registerLayer() {
-        return () => {}
+      mode: {
+        current: () => state.mode,
       },
-      clearPendingSequence() {},
-      dispatchCommand(name: string) {
+      dispatch(name: string) {
         dispatches.push(name)
-        return { ok: true }
       },
     },
-    event: {
+    data: {
+      session: {
+        status: () => state.status,
+        permission: { list: () => state.permissions },
+        form: { list: () => state.questions },
+        message: {
+          list: () => state.messages,
+          get: (_sessionID: string, messageID: string) => state.messages.find((message) => message.id === messageID),
+        },
+      },
       on(type: string, handler: (event: any) => void) {
         const handlers = events.get(type) ?? new Set()
         handlers.add(handler)
@@ -332,11 +313,16 @@ function harness(options: HarnessOptions = {}) {
         }
       },
     },
-    lifecycle: {
-      onDispose(fn: () => void) {
-        disposers.push(fn)
-        return () => {}
+    ui: {
+      router: {
+        current: () => state.route,
       },
+      toast: {
+        show(input: { message: string }) {
+          toasts.push(input)
+        },
+      },
+      slot: () => () => {},
     },
   }
 
@@ -345,14 +331,14 @@ function harness(options: HarnessOptions = {}) {
     dispatches,
     toasts,
     state,
-    setRoute(route: { name: string; params?: { sessionID?: unknown } }) {
+    clearLayer() {
+      layer = undefined
+    },
+    setRoute(route: { type: string; sessionID?: string; id?: string; name?: string }) {
       state.route = route
     },
-    setStatus(status: { type?: string }) {
+    setStatus(status: "idle" | "running") {
       state.status = status
-    },
-    setDialog(open: boolean) {
-      state.dialogOpen = open
     },
     setMode(mode: string) {
       state.mode = mode
@@ -362,29 +348,27 @@ function harness(options: HarnessOptions = {}) {
     },
     press(input: KeyInput | string) {
       const key = typeof input === "string" ? { name: input } : input
-      let consumed = 0
-      const ctx = {
-        event: key,
-        consume() {
-          consumed += 1
-        },
-      }
-      for (const intercept of [...intercepts]) intercept(ctx)
-      return consumed
+      const command = (layer?.commands ?? []).find((item) => typeof item.bind === "string")
+      if (!command) return 0
+      const result = command.run(undefined, key)
+      return result === false ? 0 : 1
     },
-    emit(type: string, properties: Record<string, unknown>) {
-      for (const handler of [...(events.get(type) ?? [])]) handler({ properties })
-    },
-    dispose() {
-      for (const fn of disposers.splice(0)) fn()
+    emit(type: string, data: Record<string, unknown>) {
+      for (const handler of [...(events.get(type) ?? [])]) handler({ data })
     },
   }
 }
 
 async function loaded(options: HarnessOptions = {}) {
   const h = harness(options)
-  await plugin.tui(h.api as any)
-  return h
+  const cleanup = await plugin.setup(h.api as any)
+  h.api.ui.slot = h.api.ui.slot
+  const originalClear = h.clearLayer
+  const dispose = () => {
+    if (typeof cleanup === "function") cleanup()
+    originalClear()
+  }
+  return Object.assign(h, { dispose })
 }
 
 describe("vim modes", () => {
@@ -422,37 +406,27 @@ describe("vim modes", () => {
     const cases = [
       harness({ permissions: [{}] }),
       harness({ questions: [{}] }),
-      harness({ dialogOpen: true }),
       harness({ mode: "modal" }),
-      harness({ route: { name: "settings" } }),
+      harness({ route: { type: "plugin", id: "x", name: "settings" } }),
     ]
 
     for (const h of cases) {
-      await plugin.tui(h.api as any)
+      await plugin.setup(h.api as any)
       expect(h.press("escape")).toBe(0)
       expect(h.toasts).toHaveLength(0)
     }
   })
 
   test("enters and stays normal while the session is busy", async () => {
-    const h = await loaded({ status: { type: "busy" } })
+    const h = await loaded({ status: "running" })
     expect(h.press("escape")).toBe(1)
     expect(getMode()).toBe("normal")
-    h.emit("session.status", { sessionID: "s", status: { type: "busy" } })
     expect(h.press("j")).toBe(1)
     expect(h.dispatches).toEqual(["session.line.down"])
   })
 
   test("normal escape interrupts a busy session", async () => {
-    const h = await loaded({ status: { type: "busy" } })
-    h.press("escape")
-    expect(h.press("escape")).toBe(1)
-    expect(getMode()).toBe("normal")
-    expect(h.dispatches).toEqual(["session.interrupt"])
-  })
-
-  test("normal escape interrupts a retrying session", async () => {
-    const h = await loaded({ status: { type: "retry" } })
+    const h = await loaded({ status: "running" })
     h.press("escape")
     expect(h.press("escape")).toBe(1)
     expect(getMode()).toBe("normal")
@@ -468,7 +442,7 @@ describe("vim modes", () => {
   })
 
   test("normal escape clears pending state without interrupting", async () => {
-    const h = await loaded({ status: { type: "busy" } })
+    const h = await loaded({ status: "running" })
     h.press("escape")
     h.press("2")
     expect(h.press("escape")).toBe(1)
@@ -477,7 +451,7 @@ describe("vim modes", () => {
   })
 
   test("visual escape does not interrupt a busy session", async () => {
-    const h = await loaded({ status: { type: "busy" }, prompt: fakePrompt("abc", 0) })
+    const h = await loaded({ status: "running", prompt: fakePrompt("abc", 0) })
     h.press("escape")
     h.press("v")
     expect(getMode()).toBe("visual")
@@ -487,7 +461,7 @@ describe("vim modes", () => {
   })
 
   test("Ctrl+C enters normal while busy", async () => {
-    const h = await loaded({ status: { type: "busy" } })
+    const h = await loaded({ status: "running" })
     expect(h.press({ name: "c", ctrl: true })).toBe(1)
     expect(getMode()).toBe("normal")
   })
@@ -495,7 +469,7 @@ describe("vim modes", () => {
   test("exits when the route changes", async () => {
     const h = await loaded()
     h.press("escape")
-    h.setRoute({ name: "home" })
+    h.setRoute({ type: "home" })
     expect(h.press("j")).toBe(0)
     expect(h.dispatches).toHaveLength(0)
   })
@@ -509,7 +483,7 @@ describe("vim modes", () => {
   })
 
   test("home prompt can enter normal mode", async () => {
-    const h = await loaded({ route: { name: "home" }, prompt: fakePrompt("hello", 5) })
+    const h = await loaded({ route: { type: "home" }, prompt: fakePrompt("hello", 5) })
     expect(h.press("escape")).toBe(1)
     h.press("h")
     expect(h.state.prompt?.cursorOffset).toBe(4)
@@ -598,6 +572,28 @@ describe("vim modes", () => {
     expect(getMode()).toBe("normal")
   })
 
+  test("normal-mode t opens the tab hydra", async () => {
+    const insert = await loaded()
+    expect(insert.press("t")).toBe(0)
+    expect(insert.dispatches).toHaveLength(0)
+
+    const normal = await loaded()
+    normal.press("escape")
+    expect(normal.press("t")).toBe(1)
+    expect(normal.dispatches).toEqual(["angst.tabHydra.open"])
+    expect(getMode()).toBe("normal")
+
+    normal.press("2")
+    expect(normal.press("t")).toBe(1)
+    expect(normal.dispatches).toEqual(["angst.tabHydra.open"])
+
+    const visual = await loaded({ prompt: fakePrompt("abc", 0) })
+    visual.press("escape")
+    visual.press("v")
+    expect(visual.press("t")).toBe(1)
+    expect(visual.dispatches).toEqual([])
+  })
+
   test("Ctrl+C enters normal from insert and clears or exits in normal", async () => {
     const text = await loaded({ prompt: fakePrompt("draft", 0) })
     text.press("escape")
@@ -663,17 +659,11 @@ describe("vim modes", () => {
       prompt: fakePrompt("", 0),
       renderer: fake.renderer,
       messages: [
-        { id: "u1", role: "user" },
-        { id: "a1", role: "assistant" },
-        { id: "u2", role: "user" },
-        { id: "a2", role: "assistant" },
+        { id: "u1", type: "user", text: "first" },
+        { id: "a1", type: "assistant", content: [{ type: "text", text: "reply one" }] },
+        { id: "u2", type: "user", text: "second" },
+        { id: "a2", type: "assistant", content: [{ type: "text", text: "reply two" }] },
       ],
-      parts: {
-        u1: [{ type: "text", text: "first" }],
-        a1: [{ type: "text", text: "reply one" }],
-        u2: [{ type: "text", text: "second" }],
-        a2: [{ type: "text", text: "reply two" }],
-      },
     })
     h.press("escape")
     h.press("v")
@@ -804,7 +794,32 @@ describe("vim modes", () => {
 
     const question = await loaded()
     question.press("escape")
-    question.emit("question.asked", { sessionID: "s" })
+    question.emit("form.created", { form: { sessionID: "s" } })
     expect(question.press("j")).toBe(0)
+  })
+})
+
+describe("vim mode state", () => {
+  test("is shared across reloaded module instances", async () => {
+    const reloaded = await import(
+      "../domains/agents/opencode/config/plugins/session-nav/vim-mode.ts?reloaded=1"
+    )
+    const seen: string[] = []
+    const off = reloaded.subscribeMode((mode: string) => seen.push(mode))
+    publishMode("normal")
+    expect(seen).toEqual(["normal"])
+    off()
+    publishMode("insert")
+    expect(seen).toEqual(["normal"])
+    expect(getMode()).toBe("insert")
+  })
+
+  test("publishMode notifies active listeners", () => {
+    const seen: string[] = []
+    const off = subscribeMode((mode) => seen.push(mode))
+    publishMode("visual")
+    publishMode("insert")
+    off()
+    expect(seen).toEqual(["visual", "insert"])
   })
 })

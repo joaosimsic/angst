@@ -153,13 +153,18 @@ let
 
   checkOpencodeAttention = import ./opencode.nix { inherit pkgs; };
 
+  checkOpencodeCorePlugins = import ./opencode-core-plugins.nix { inherit pkgs; };
+
   checkOpencodeRestart = import ./opencode-restart.nix { inherit pkgs; };
 
   checkOpencodeSessionNav = import ./opencode-session-nav.nix { inherit pkgs; };
 
-  checkOpencodeUsage = import ./opencode-usage.nix { inherit pkgs; };
+  checkOpencodeTabHydra = import ./opencode-tab-hydra.nix {
+    inherit pkgs;
+    cliConfig = render.renderDomainOutputFor host.theme "domains/agents/opencode/config/cli.json";
+  };
 
-  checkOpencodeMux = import ./opencode-mux.nix { inherit pkgs; };
+  checkOpencodeUsage = import ./opencode-usage.nix { inherit pkgs; };
 
   checkOpencodeSecret = import ./opencode-secret.nix {
     inherit pkgs;
@@ -252,10 +257,11 @@ in
   check-tex = checkTex;
   check-zellij = checkZellij;
   check-opencode-attention = checkOpencodeAttention;
+  check-opencode-core-plugins = checkOpencodeCorePlugins;
   check-opencode-restart = checkOpencodeRestart;
   check-opencode-session-nav = checkOpencodeSessionNav;
+  check-opencode-tab-hydra = checkOpencodeTabHydra;
   check-opencode-usage = checkOpencodeUsage;
-  check-opencode-mux = checkOpencodeMux;
   check-opencode-secret = checkOpencodeSecret;
   check-session-env = checkSessionEnv;
   check-session-usability = checkSessionUsability;

@@ -14,7 +14,6 @@ pkgs.writeShellApplication {
     gnugrep
     jq
     sqlite
-    systemd
   ];
   text = ''
     set -euo pipefail
@@ -24,7 +23,7 @@ pkgs.writeShellApplication {
     DATA="''${XDG_DATA_HOME:-$HOME/.local/share}/opencode"
     TMP_BASE="''${TMPDIR:-/tmp}/opencode"
 
-    DB="$("$OPENCODE_BIN" db path 2>/dev/null || true)"
+    DB="$("$OPENCODE_BIN" debug paths db 2>/dev/null || true)"
     if [ -z "''${DB:-}" ]; then
       DB="$DATA/opencode.db"
     fi
@@ -34,28 +33,17 @@ pkgs.writeShellApplication {
 
     echo "opencode-prune: days=$OLDER_DAYS cutoff_ms=$cutoff_ms db=$DB" >&2
 
-    # Best-effort: stop project servers so VACUUM does not fight writers.
-    # Next TUI open restarts them on demand.
-    if command -v systemctl >/dev/null 2>&1; then
-      units="$(systemctl --user list-units --type=service --state=running --no-legend 'opencode-mux@*' 2>/dev/null | awk '{print $1}' || true)"
-      if [ -n "''${units:-}" ]; then
-        # shellcheck disable=SC2086
-        systemctl --user stop $units >/dev/null 2>&1 || true
-      fi
-    fi
+    # Stop the shared service so VACUUM does not fight a live writer.
+    "$OPENCODE_BIN" service stop >/dev/null 2>&1 || true
 
-    # Delete sessions idle longer than cutoff across all projects.
     if [ -f "$DB" ]; then
-      ids="$("$OPENCODE_BIN" db "SELECT id FROM session WHERE time_updated < $cutoff_ms" --format json 2>/dev/null | jq -r '.[]?.id // .[]? // empty' 2>/dev/null || true)"
-      if [ -z "''${ids:-}" ]; then
-        ids="$(sqlite3 "$DB" "PRAGMA busy_timeout=5000; SELECT id FROM session WHERE time_updated < $cutoff_ms;" 2>/dev/null || true)"
-      fi
+      ids="$(sqlite3 "$DB" "PRAGMA busy_timeout=5000; SELECT id FROM session_v2 WHERE time_updated < $cutoff_ms;" 2>/dev/null || true)"
       count=0
       if [ -n "''${ids:-}" ]; then
         while IFS= read -r sid; do
           [ -n "''${sid:-}" ] || continue
-          "$OPENCODE_BIN" session delete "$sid" >/dev/null 2>&1 || \
-            sqlite3 "$DB" "PRAGMA busy_timeout=5000; DELETE FROM session WHERE id = '$sid';" >/dev/null 2>&1 || true
+          "$OPENCODE_BIN" --standalone session delete "$sid" >/dev/null 2>&1 || \
+            sqlite3 "$DB" "PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; DELETE FROM session_v2 WHERE id = '$sid';" >/dev/null 2>&1 || true
           count=$((count + 1))
         done <<< "$ids"
       fi
@@ -64,7 +52,7 @@ pkgs.writeShellApplication {
       echo "opencode-prune: no db at $DB, skipping session delete" >&2
     fi
 
-    # Age out sidecar files. Log is append-only single file, so truncate.
+    # Sidecar cleanup.
     if [ -d "$DATA/snapshot" ]; then
       find "$DATA/snapshot" -type f -mtime +"$OLDER_DAYS" -delete 2>/dev/null || true
       find "$DATA/snapshot" -mindepth 1 -type d -empty -delete 2>/dev/null || true
@@ -75,13 +63,13 @@ pkgs.writeShellApplication {
     if [ -f "$DATA/log/opencode.log" ]; then
       truncate -s 0 "$DATA/log/opencode.log" 2>/dev/null || true
     fi
-    # Stale full-copy backup plus anything old under tmp.
     rm -rf "$TMP_BASE/backup" 2>/dev/null || true
     if [ -d "$TMP_BASE" ]; then
       find "$TMP_BASE" -mindepth 1 -mtime +"$OLDER_DAYS" -exec rm -rf {} + 2>/dev/null || true
     fi
 
-    # Reclaim freelist pages left by deletes.
+    # Reclaim freelist pages left by deletes; stop any service started by standalone cleanup first.
+    "$OPENCODE_BIN" service stop >/dev/null 2>&1 || true
     if [ -f "$DB" ]; then
       sqlite3 "$DB" "PRAGMA busy_timeout=5000; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null 2>&1 || true
       sqlite3 "$DB" "PRAGMA busy_timeout=30000; VACUUM;" >/dev/null 2>&1 || true

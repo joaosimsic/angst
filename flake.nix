@@ -18,6 +18,10 @@
       url = "github:nix-community/nixGL";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    opencode-v2 = {
+      url = "github:anomalyco/opencode/v2.2.5";
+    };
   };
 
   outputs =

@@ -1,8 +1,6 @@
 {
-  lib,
   themesLib,
   themeName,
-  store ? { },
   ...
 }:
 
@@ -77,82 +75,82 @@ let
     };
   };
 
-  tuiConfig = builtins.toJSON {
-    theme = "angst";
-    "$schema" = "https://opencode.ai/tui.json";
-    plugin = [
-      "./tui-plugins/session-nav.ts"
-      "./tui-plugins/vim-indicator.tsx"
-      "./tui-plugins/usage.tsx"
-    ];
+  cliConfig = builtins.toJSON {
+    "$schema" = "https://opencode.ai/v2/cli.json";
+    theme = {
+      name = "angst";
+      mode = "system";
+    };
     keybinds = {
-      messages_half_page_up = "ctrl+u";
-      messages_half_page_down = "ctrl+d";
+      "session.half.page.up" = "ctrl+u";
+      "session.half.page.down" = "ctrl+d";
+      "agent.cycle" = "tab";
+      "agent.cycle.reverse" = "shift+tab";
+      "terminal.toggle" = "none";
+      "session.tab.close" = "none";
+    };
+    attention = {
+      notifications = true;
+      sound = true;
+      volume = 0.4;
+      sound_pack = "opencode.default";
+    };
+    terminal = {
+      title = true;
     };
   };
 
-  lspWithMux = lib.mapAttrs (
-    name: cfg:
-    if name == "rust" && (store.hasLspmux or false) then
-      cfg // { command = [ "rust-analyzer-mux" ]; }
-    else
-      cfg
-  ) (store.editorLsp or { });
-
-  lspWithDisabled = lspWithMux // {
-    "php intelephense" = {
-      disabled = true;
-    };
-    "rust" = {
-      disabled = true;
-    };
-  };
-
-  # MCPs are project-local (repo-root opencode.json), not global HM config —
-  # see lib/render.nix (vm) and per-project configs under ~/projects.
   opencodeConfig = builtins.toJSON {
     "$schema" = "https://opencode.ai/config.json";
+    update = "disable";
     compaction = {
       auto = true;
-      reserved = 10000;
+      buffer = 10000;
     };
-    provider = {
-      opencode-go = {
-        options = {
+    providers = {
+      "opencode-go" = {
+        settings = {
           apiKey = "{env:OPENCODE_GO_API_KEY}";
         };
       };
     };
-    lsp = lspWithDisabled;
-    permission = {
-      external_directory = {
-        "/tmp/**" = "allow";
-        "/nix/**" = "allow";
-      };
-    };
-    agent = {
+    permissions = [
+      {
+        action = "external_directory";
+        resource = "*";
+        effect = "ask";
+      }
+      {
+        action = "external_directory";
+        resource = "/tmp/**";
+        effect = "allow";
+      }
+      {
+        action = "external_directory";
+        resource = "/nix/**";
+        effect = "allow";
+      }
+    ];
+    agents = {
       "Auto" = {
         description = "Auto-approve all permission requests.";
         mode = "primary";
-        color = "warning";
-        permission = {
-          "*" = "allow";
-          # Match build's explicit allows (question, plan_enter) so Auto
-          # is a superset of build, not more restrictive. Also allow
-          # plan_exit so the model can leave plan mode itself instead of
-          # getting trapped when a session switches plan -> Auto.
-          "question" = "allow";
-          "plan_enter" = "allow";
-          "plan_exit" = "allow";
-        };
+        color = "#${t.ansi.warn}";
+        permissions = [
+          {
+            action = "*";
+            resource = "*";
+            effect = "allow";
+          }
+        ];
       };
     };
   };
 in
 [
   {
-    path = "domains/agents/opencode/config/tui.json";
-    text = tuiConfig;
+    path = "domains/agents/opencode/config/cli.json";
+    text = cliConfig;
   }
   {
     path = "domains/agents/opencode/config/themes/angst.json";

@@ -143,6 +143,10 @@ let
       );
     }
     {
+      name = "opencode cli config";
+      ok = lib.hasInfix "v2/cli.json" (getHm [ "home" "file" ".config/opencode/cli.json" "text" ] "");
+    }
+    {
       name = "i3 status command";
       ok = lib.hasInfix "i3status-rs" (getHm [ "home" "file" ".config/i3/config" "text" ] "");
     }

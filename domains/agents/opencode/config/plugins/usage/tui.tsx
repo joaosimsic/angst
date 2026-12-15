@@ -1,5 +1,4 @@
 /** @jsxImportSource @opentui/solid */
-import type { TuiPlugin, TuiPluginApi, TuiPluginModule } from "@opencode-ai/plugin/tui"
 import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js"
 import { fetchUsage, readGoApiKey } from "./usage-api.ts"
 import {
@@ -15,25 +14,36 @@ const REFRESH_MS = 60_000
 const TICK_MS = 30_000
 const EVENT_DEBOUNCE_MS = 1_500
 
-type Theme = TuiPluginApi["theme"]["current"]
+type Theme = { text: { base: unknown; muted: unknown } }
+type Context = {
+  theme: Theme
+  ui: {
+    model: { current: () => { providerID?: string; modelID?: string } | undefined }
+    slot: (claim: Record<string, unknown>) => () => void
+  }
+  keymap: { layer: (factory: () => Record<string, unknown>) => void }
+  data: {
+    on: (type: string, handler: (event: unknown) => void) => () => void
+    session: {
+      get: (id: string) => { model?: { id?: string }; location?: unknown } | undefined
+      message: { list: (id: string) => readonly any[] }
+    }
+  }
+}
 
 const truncate = (value: string, width: number) => (value.length > width ? `${value.slice(0, width - 1)}…` : value)
 
-function currentModel(api: TuiPluginApi, sessionID: string): string | undefined {
-  const selected = api.state.session.get(sessionID)?.model
-  if (selected?.id) return selected.id
+function currentModel(context: Context, sessionID: string): string | undefined {
+  const selected = context.ui.model.current()
+  if (selected?.modelID) return selected.modelID
 
-  const configured = api.state.config.model
-  if (typeof configured === "string") {
-    const [provider, ...rest] = configured.split("/")
-    if (provider === "opencode-go" && rest.length > 0) return rest.join("/")
-    if (!configured.includes("/")) return configured
-  }
+  const session = context.data.session.get(sessionID)
+  if (session?.model?.id) return session.model.id
 
-  const messages = api.state.session.messages(sessionID) as Array<Record<string, unknown>>
+  const messages = context.data.session.message.list(sessionID)
   for (let index = messages.length - 1; index >= 0; index--) {
-    const message = messages[index]
-    if (message?.role === "assistant" && typeof message.modelID === "string") return message.modelID
+    const message = messages[index] as any
+    if (message?.type === "assistant" && typeof message.model?.id === "string") return message.model.id
   }
 
   return undefined
@@ -43,18 +53,18 @@ function WindowLine(props: { label: UsageWindowName; window: UsageWindow; now: n
   const row = () => usageRow(props.label, props.window, props.now)
   return (
     <box flexDirection="row" justifyContent="space-between">
-      <text fg={props.theme.textMuted}>{row().left}</text>
+      <text fg={props.theme.text.muted}>{row().left}</text>
       <box flexDirection="row" flexShrink={0}>
-        <text fg={props.theme.textMuted}>{row().percent} </text>
-        <text fg={props.theme.text}>{row().bar}</text>
+        <text fg={props.theme.text.muted}>{row().percent} </text>
+        <text fg={props.theme.text.base}>{row().bar}</text>
       </box>
     </box>
   )
 }
 
-function UsageWidget(props: { api: TuiPluginApi; sessionID: string }) {
+function UsageWidget(props: { context: Context; sessionID: string }) {
   const apiKey = readGoApiKey()
-  const theme = () => props.api.theme.current
+  const theme = () => props.context.theme
   const [data, setData] = createSignal<UsageData>()
   const [error, setError] = createSignal<string>()
   const [model, setModel] = createSignal<string>()
@@ -67,7 +77,7 @@ function UsageWidget(props: { api: TuiPluginApi; sessionID: string }) {
   let disposed = false
 
   const resolveModel = () => {
-    setModel(currentModel(props.api, props.sessionID))
+    setModel(currentModel(props.context, props.sessionID))
   }
 
   const refresh = async () => {
@@ -105,6 +115,31 @@ function UsageWidget(props: { api: TuiPluginApi; sessionID: string }) {
     })
   })
 
+  const offs = apiKey
+    ? [
+        props.context.data.on("session.execution.succeeded", schedule),
+        props.context.data.on("session.message.content.updated", schedule),
+      ]
+    : []
+
+  if (apiKey) {
+    props.context.keymap.layer(() => ({
+      mode: "global",
+      commands: [
+        {
+          id: "angst.usage.refresh",
+          title: "Go usage refresh",
+          group: "Go",
+          palette: true,
+          run: () => {
+            resolveModel()
+            void refresh()
+          },
+        },
+      ],
+    }))
+  }
+
   onMount(() => {
     if (!apiKey) return
     resolveModel()
@@ -116,24 +151,6 @@ function UsageWidget(props: { api: TuiPluginApi; sessionID: string }) {
     tickTimer = setInterval(() => setNow(Date.now()), TICK_MS)
   })
 
-  const offs = apiKey
-    ? [props.api.event.on("session.idle", schedule), props.api.event.on("message.updated", schedule)]
-    : []
-
-  const offCommand = apiKey
-    ? props.api.command?.register(() => [
-        {
-          title: "Go usage refresh",
-          value: "usage.refresh",
-          category: "Go",
-          onSelect: () => {
-            resolveModel()
-            void refresh()
-          },
-        },
-      ])
-    : undefined
-
   onCleanup(() => {
     disposed = true
     controller?.abort()
@@ -141,7 +158,6 @@ function UsageWidget(props: { api: TuiPluginApi; sessionID: string }) {
     clearInterval(tickTimer)
     clearTimeout(debounce)
     for (const off of offs) off()
-    offCommand?.()
   })
 
   const estimate = () => estRequests5h(model())
@@ -149,13 +165,13 @@ function UsageWidget(props: { api: TuiPluginApi; sessionID: string }) {
   return (
     <Show when={apiKey}>
       <box gap={0}>
-        <text fg={theme().text}>
+        <text fg={theme().text.base}>
           <b>Go usage</b>
         </text>
         <Show when={error() && data()}>
-          <text fg={theme().textMuted}>stale</text>
+          <text fg={theme().text.muted}>stale</text>
         </Show>
-        <Show when={data()} fallback={<text fg={theme().textMuted}>{error() ? "unavailable" : "loading..."}</text>}>
+        <Show when={data()} fallback={<text fg={theme().text.muted}>{error() ? "unavailable" : "loading..."}</text>}>
           {(usage) => (
             <>
               <WindowLine label="rolling" window={usage().rolling} now={now()} theme={theme()} />
@@ -165,12 +181,12 @@ function UsageWidget(props: { api: TuiPluginApi; sessionID: string }) {
           )}
         </Show>
         <box marginTop={1}>
-          <Show when={model()} fallback={<text fg={theme().textMuted}>model n/a</text>}>
+          <Show when={model()} fallback={<text fg={theme().text.muted}>model n/a</text>}>
             {(id) => (
               <>
-                <text fg={theme().textMuted}>{truncate(id(), 30)}</text>
-                <Show when={estimate()} fallback={<text fg={theme().textMuted}>est. req/5h n/a</text>}>
-                  {(value) => <text fg={theme().textMuted}>{formatRequests(value())} est. req/5h</text>}
+                <text fg={theme().text.muted}>{truncate(id(), 30)}</text>
+                <Show when={estimate()} fallback={<text fg={theme().text.muted}>est. req/5h n/a</text>}>
+                  {(value) => <text fg={theme().text.muted}>{formatRequests(value())} est. req/5h</text>}
                 </Show>
               </>
             )}
@@ -181,20 +197,17 @@ function UsageWidget(props: { api: TuiPluginApi; sessionID: string }) {
   )
 }
 
-const tui: TuiPlugin = async (api) => {
-  api.slots.register({
-    order: 600,
-    slots: {
-      sidebar_content(_ctx, props) {
-        return <UsageWidget api={api} sessionID={props.session_id} />
-      },
+export function createUsagePlugin() {
+  return {
+    id: "angst.go-usage",
+    async setup(context: Context) {
+      const unregister = context.ui.slot({
+        append: "sidebar.content",
+        render: (props: { sessionID: string }) => <UsageWidget context={context} sessionID={props.sessionID} />,
+      })
+      return () => unregister()
     },
-  })
+  }
 }
 
-const plugin: TuiPluginModule & { id: string } = {
-  id: "angst.go-usage",
-  tui,
-}
-
-export default plugin
+export default createUsagePlugin()

@@ -12,7 +12,7 @@ let
   paperPkg = import ./launcher.nix {
     inherit pkgs lib;
     browser = store.defaultBrowser or "firefox";
-    isDark = (themesLib.get config.theme).isDark;
+    inherit (themesLib.get config.theme) isDark;
   };
 in
 {
