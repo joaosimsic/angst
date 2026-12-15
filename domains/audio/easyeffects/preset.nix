@@ -35,38 +35,38 @@ let
   ];
 
   gains = [
+    5.0
+    5.0
+    5.0
+    5.0
+    5.0
+    5.0
+    4.0
+    4.0
+    4.0
+    4.0
+    4.0
+    (-4.0)
+    (-4.0)
+    (-4.0)
+    (-4.0)
+    (-4.0)
+    (-4.0)
+    (-4.0)
+    (-4.0)
     0.0
     0.0
     0.0
     0.0
-    0.0
-    0.0
-    0.0
-    0.0
-    0.0
-    0.0
-    0.0
-    0.0
-    0.0
-    0.0
-    0.0
-    0.0
-    0.0
-    (-0.99)
-    (-1.89)
-    (-2.38)
-    (-3.04)
-    (-3.29)
-    (-3.29)
-    (-2.63)
-    (-2.96)
-    (-2.63)
-    (-2.14)
-    (-2.63)
-    (-2.55)
-    (-2.63)
-    (-3.12)
-    (-3.12)
+    2.0
+    2.0
+    2.0
+    2.0
+    3.0
+    3.0
+    3.0
+    3.0
+    3.0
   ];
 
   mkBand = i: {
@@ -93,12 +93,12 @@ in
 
   plugins_order = [
     "equalizer#0"
-    "bass_enhancer#0"
+    "limiter#0"
   ];
 
   "equalizer#0" = {
     bypass = false;
-    input-gain = 0.0;
+    input-gain = 5.0;
     output-gain = 0.0;
     mode = "IIR";
     decramp = "Off";
@@ -111,15 +111,31 @@ in
     right = bands;
   };
 
-  "bass_enhancer#0" = {
+  "limiter#0" = {
     bypass = false;
     input-gain = 0.0;
-    output-gain = 1.0;
-    amount = 1.9;
-    harmonics = 4.0;
-    scope = 100.0;
-    floor = 10.0;
-    blend = 4.0;
-    floor-active = true;
+    output-gain = 0.0;
+    mode = "Herm Thin";
+    oversampling = "None";
+    dithering = "None";
+    sidechain-type = "Internal";
+    lookahead = 5.0;
+    attack = 5.0;
+    release = 20.0;
+    threshold = -1.0;
+    sidechain-preamp = 0.0;
+    stereo-link = 100.0;
+    alr-attack = 5.0;
+    alr-release = 50.0;
+    alr-knee = 0.0;
+    alr-knee-smooth = -5.0;
+    alr = false;
+    gain-boost = true;
+    input-to-sidechain = -80.01;
+    input-to-link = -80.01;
+    sidechain-to-input = -80.01;
+    sidechain-to-link = -80.01;
+    link-to-input = -80.01;
+    link-to-sidechain = -80.01;
   };
 }
