@@ -148,6 +148,7 @@ in
                 "${flakeSelf}/${cfg.secretsDir}"
               ];
               ReadWritePaths = [ cfg.destDir ];
+              RuntimeDirectoryPreserve = "yes";
               NoNewPrivileges = true;
               UMask = "0077";
               RestrictAddressFamilies = [ "AF_UNIX" ];
@@ -167,7 +168,7 @@ in
         }
         // lib.genAttrs (map (n: "openvpn-${n}") (builtins.attrNames servers)) (_: {
           after = [ "angst-provision-vpn.service" ];
-          requires = [ "angst-provision-vpn.service" ];
+          wants = [ "angst-provision-vpn.service" ];
         });
       })
     ]
