@@ -8,7 +8,6 @@
 
 let
   t = themesLib.get theme;
-  gtkTheme = if t.isDark then "Adwaita:dark" else "Adwaita";
   colorScheme = if t.isDark then "prefer-dark" else "default";
   preferDark = if t.isDark then "1" else "0";
 in
@@ -37,7 +36,5 @@ in
         default=gtk
       '';
     };
-
-    home.sessionVariables.GTK_THEME = gtkTheme;
   };
 }

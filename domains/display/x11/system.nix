@@ -13,7 +13,6 @@ let
   cfg = config.domains.display.x11;
   t = themesLib.get theme;
   p = t.palette;
-  gtkTheme = if t.isDark then "Adwaita:dark" else "Adwaita";
 
   monitorCommand =
     m: primary:
@@ -102,7 +101,6 @@ in
         start = ''
           #!${pkgs.bash}/bin/sh
 
-          export GTK_THEME="${gtkTheme}"
           export SAL_USE_VCLPLUGIN=gtk3
           export QT_QPA_PLATFORMTHEME=kde
           export QT_STYLE_OVERRIDE=breeze
