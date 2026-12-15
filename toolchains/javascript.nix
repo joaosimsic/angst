@@ -2,6 +2,19 @@
 
 let
   inherit (import ../lib/toolchain.nix { inherit lib pkgs; }) mkToolchain;
+  inherit (import ../lib/nix-ld.nix { inherit lib pkgs; }) wrapBins;
+
+  # Same gap as python: Nix node/bun dlopen native addons without nix-ld.
+  nodejs = wrapBins {
+    pkg = pkgs.nodejs;
+    bins = [ "node" ];
+    name = "nodejs-nix-ld-wrap";
+  };
+  bun = wrapBins {
+    pkg = pkgs.bun;
+    bins = [ "bun" ];
+    name = "bun-nix-ld-wrap";
+  };
 
   svelteBiomeConfig = pkgs.writeText "svelte-biome.json" ''
     {
@@ -72,7 +85,7 @@ let
   '';
 in
 mkToolchain {
-  runtime = with pkgs; [
+  runtime = [
     nodejs
     bun
   ];

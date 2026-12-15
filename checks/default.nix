@@ -115,6 +115,14 @@ let
       ;
   };
 
+  checkPythonWheelCompat = import ./python-wheel-compat.nix {
+    inherit
+      pkgs
+      lib
+      hostList
+      ;
+  };
+
   checkProjectsPipeline = import ./projects-pipeline.nix {
     inherit pkgs runtime;
   };
@@ -239,6 +247,7 @@ in
   check-no-store-symlinks = checkNoStoreSymlinks;
   check-treesitter = checkTreesitter;
   check-rust = checkRust;
+  check-python-wheel-compat = checkPythonWheelCompat;
   check-gtk = checkGtk;
   check-tex = checkTex;
   check-zellij = checkZellij;

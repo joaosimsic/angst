@@ -1,13 +1,10 @@
 { lib, pkgs, ... }:
 
 let
-  nixLibs = with pkgs; [
-    stdenv.cc.cc
-    libffi
-    zlib
-    zstd
-  ];
-  nixLdPath = lib.makeLibraryPath nixLibs;
+  inherit (import ../../lib/nix-ld.nix { inherit lib pkgs; })
+    nixLibs
+    nixLdPath
+    ;
 in
 {
   home.packages = [
