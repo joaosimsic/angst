@@ -2,7 +2,14 @@ import { CopyVisual } from "../domains/agents/opencode/config/plugins/session-na
 import { describe, expect, test } from "bun:test"
 import plugin from "../domains/agents/opencode/config/plugins/session-nav/tui.ts"
 import { ChatVisual } from "../domains/agents/opencode/config/plugins/session-nav/vim-chat.ts"
-import { getMode, publishMode, subscribeMode } from "../domains/agents/opencode/config/plugins/session-nav/vim-mode.ts"
+import {
+  getCommand,
+  getMode,
+  publishCommand,
+  publishMode,
+  subscribeCommand,
+  subscribeMode,
+} from "../domains/agents/opencode/config/plugins/session-nav/vim-mode.ts"
 
 type KeyInput = {
   name: string
@@ -433,12 +440,29 @@ describe("vim modes", () => {
     expect(h.dispatches).toEqual(["session.interrupt"])
   })
 
-  test("normal escape returns to insert when idle", async () => {
+  test("normal escape stays in normal when idle", async () => {
     const h = await loaded()
     h.press("escape")
     expect(h.press("escape")).toBe(1)
-    expect(getMode()).toBe("insert")
+    expect(getMode()).toBe("normal")
     expect(h.dispatches).toHaveLength(0)
+  })
+
+  test("normal mode enters insert only through explicit insert binds", async () => {
+    const idle = await loaded()
+    idle.press("escape")
+    expect(idle.press("return")).toBe(1)
+    expect(getMode()).toBe("normal")
+    expect(idle.press({ name: "c", ctrl: true })).toBe(1)
+    expect(getMode()).toBe("normal")
+
+    for (const key of ["i", "a", "I", "A", "o", "O"]) {
+      const h = await loaded({ prompt: fakePrompt("abc", 0) })
+      h.press("escape")
+      expect(getMode()).toBe("normal")
+      expect(h.press(key)).toBe(1)
+      expect(getMode()).toBe("insert")
+    }
   })
 
   test("normal escape clears pending state without interrupting", async () => {
@@ -526,7 +550,21 @@ describe("vim modes", () => {
     h.press("escape")
     h.press("p")
 
-    expect(prompt.plainText).toContain("gamma")
+    expect(prompt.plainText).toBe("Xgamma delta")
+    expect(h.dispatches.at(-1)).toBe("prompt.paste")
+  })
+
+  test("normal-mode p and P dispatch prompt.paste", async () => {
+    const prompt = fakePrompt("text", 0)
+    const h = await loaded({ prompt })
+    h.press("escape")
+
+    expect(h.press("p")).toBe(1)
+    expect(h.press({ name: "P", shift: true })).toBe(1)
+    expect(h.dispatches).toEqual(["prompt.paste", "prompt.paste"])
+
+    h.press("i")
+    expect(h.press("p")).toBe(0)
   })
 
   test("text objects and visual line delete", async () => {
@@ -594,23 +632,53 @@ describe("vim modes", () => {
     expect(visual.dispatches).toEqual([])
   })
 
-  test("Ctrl+C enters normal from insert and clears or exits in normal", async () => {
+  test("Ctrl+C enters normal from insert and never exits from normal", async () => {
     const text = await loaded({ prompt: fakePrompt("draft", 0) })
     text.press("escape")
     expect(text.press({ name: "c", ctrl: true })).toBe(1)
-    expect(text.dispatches).toContain("prompt.clear")
+    expect(text.dispatches).toEqual(["prompt.clear"])
     expect(getMode()).toBe("normal")
 
     const empty = await loaded()
     empty.press("escape")
-    expect(empty.press({ name: "c", ctrl: true })).toBe(0)
-    expect(getMode()).toBe("insert")
+    expect(empty.press({ name: "c", ctrl: true })).toBe(1)
+    expect(getMode()).toBe("normal")
+    expect(empty.dispatches).toHaveLength(0)
 
     const insert = await loaded({ prompt: fakePrompt("draft", 0) })
     insert.press("escape")
     insert.press("i")
     expect(insert.press({ name: "c", ctrl: true })).toBe(1)
     expect(getMode()).toBe("normal")
+
+    const visual = await loaded({ prompt: fakePrompt("draft", 0) })
+    visual.press("escape")
+    visual.press("v")
+    expect(visual.press({ name: "c", ctrl: true })).toBe(1)
+    expect(getMode()).toBe("normal")
+
+    const changed = await loaded()
+    changed.press("escape")
+    changed.setRoute({ type: "home" })
+    expect(changed.press({ name: "c", ctrl: true })).toBe(1)
+    expect(getMode()).toBe("normal")
+    expect(changed.dispatches).toHaveLength(0)
+  })
+
+  test("Ctrl+C is consumed when normal entry is blocked", async () => {
+    const cases = [
+      harness({ permissions: [{}] }),
+      harness({ questions: [{}] }),
+      harness({ mode: "modal" }),
+      harness({ route: { type: "plugin", id: "x", name: "settings" } }),
+    ]
+
+    for (const h of cases) {
+      await plugin.setup(h.api as any)
+      expect(h.press({ name: "c", ctrl: true })).toBe(1)
+      expect(getMode()).toBe("insert")
+      expect(h.dispatches).toHaveLength(0)
+    }
   })
 
   test("chat visual selects whole turns", async () => {
@@ -714,17 +782,83 @@ describe("vim modes", () => {
     expect(copy.handle({ name: "y" })).toBe("copy")
   })
 
-  test("help and command palette", async () => {
+  test("help and command line", async () => {
     const h = await loaded()
     h.press("escape")
     h.press("?")
     expect(h.toasts.some((toast) => toast.message.includes("gg/G"))).toBe(true)
     h.press(":")
-    expect(h.dispatches.at(-1)).toBe("command.palette.show")
-    expect(h.press("j")).toBe(0)
+    expect(h.dispatches).toHaveLength(0)
+    expect(getMode()).toBe("command")
+    expect(getCommand()).toBe("")
+    h.press("escape")
+    expect(getMode()).toBe("normal")
+    expect(h.press("j")).toBe(1)
   })
 
-  test("counts, linewise yank and paste", async () => {
+  test(":q exits opencode and command-line cancellations stay in normal", async () => {
+    const quit = await loaded()
+    quit.press("escape")
+    expect(quit.press(":")).toBe(1)
+    expect(getMode()).toBe("command")
+    expect(quit.press("q")).toBe(1)
+    expect(getCommand()).toBe("q")
+    expect(quit.press("return")).toBe(1)
+    expect(quit.dispatches).toEqual(["app.exit"])
+    expect(getMode()).toBe("normal")
+    expect(getCommand()).toBeNull()
+
+    const forced = await loaded()
+    forced.press("escape")
+    forced.press(":")
+    forced.press("q")
+    forced.press("!")
+    expect(forced.press("return")).toBe(1)
+    expect(forced.dispatches).toEqual(["app.exit"])
+
+    const escape = await loaded()
+    escape.press("escape")
+    escape.press(":")
+    escape.press("q")
+    expect(escape.press("escape")).toBe(1)
+    expect(getMode()).toBe("normal")
+    expect(escape.dispatches).toHaveLength(0)
+
+    const interrupt = await loaded()
+    interrupt.press("escape")
+    interrupt.press(":")
+    interrupt.press("q")
+    expect(interrupt.press({ name: "c", ctrl: true })).toBe(1)
+    expect(getMode()).toBe("normal")
+    expect(interrupt.dispatches).toHaveLength(0)
+  })
+
+  test("command line edits input and reports unknown commands", async () => {
+    const insert = await loaded({ prompt: fakePrompt("", 0) })
+    expect(insert.press(":")).toBe(0)
+
+    const h = await loaded()
+    h.press("escape")
+    h.press(":")
+    h.press("x")
+    expect(getCommand()).toBe("x")
+    expect(h.press({ name: "backspace" })).toBe(1)
+    expect(getCommand()).toBe("")
+    h.press("q")
+    expect(h.press("return")).toBe(1)
+    expect(h.dispatches).toEqual(["app.exit"])
+
+    const unknown = await loaded()
+    unknown.press("escape")
+    unknown.press(":")
+    unknown.press("x")
+    expect(unknown.press("return")).toBe(1)
+    expect(getMode()).toBe("normal")
+    expect(unknown.dispatches).toHaveLength(0)
+    expect(unknown.toasts.some((toast) => toast.message.includes("Unknown command: :x"))).toBe(true)
+  })
+
+  test("counts, linewise yank and paste dispatch", async () => {
     const prompt = fakePrompt("alpha\nbeta\ngamma", 0)
     const h = await loaded({ prompt })
     h.press("escape")
@@ -737,13 +871,14 @@ describe("vim modes", () => {
     h.press("y")
     h.press("y")
     h.press("p")
-    expect(prompt.plainText.startsWith("alpha\nalpha\n")).toBe(true)
+    expect(h.dispatches).toEqual(["prompt.paste"])
+    expect(prompt.plainText).toBe("alpha\nbeta\ngamma")
 
     h.press("0")
     h.press("2")
     h.press("d")
     h.press("d")
-    expect(prompt.plainText.startsWith("alpha\n")).toBe(true)
+    expect(prompt.plainText).toBe("gamma")
   })
 
   test("line-end, change and visual character operations", async () => {
@@ -765,6 +900,7 @@ describe("vim modes", () => {
     h.press("y")
     h.press("p")
     expect(prompt.plainText).toContain("Z")
+    expect(h.dispatches.at(-1)).toBe("prompt.paste")
   })
 
   test("visual line deletes the whole line", async () => {
@@ -821,5 +957,16 @@ describe("vim mode state", () => {
     publishMode("insert")
     off()
     expect(seen).toEqual(["visual", "insert"])
+  })
+
+  test("publishCommand notifies active listeners", () => {
+    const seen: Array<string | null> = []
+    const off = subscribeCommand((command) => seen.push(command))
+    publishCommand("q")
+    expect(getCommand()).toBe("q")
+    publishCommand(null)
+    off()
+    expect(seen).toEqual(["q", null])
+    expect(getCommand()).toBeNull()
   })
 })

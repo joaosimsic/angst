@@ -17,6 +17,7 @@ pkgs.runCommand "check-opencode-tab-hydra"
     cp ${../domains/agents/opencode/config/plugins/tab-hydra/hydra.ts} work/domains/agents/opencode/config/plugins/tab-hydra/hydra.ts
     cp ${../domains/agents/opencode/config/plugins/tab-hydra/hydra-mode.ts} work/domains/agents/opencode/config/plugins/tab-hydra/hydra-mode.ts
     cp ${../domains/agents/opencode/config/plugins/tab-hydra/tui.tsx} work/domains/agents/opencode/config/plugins/tab-hydra/tui.tsx
+    grep -Fq '"app.exit":"none"' ${expectedConfig}
     grep -Fq '"agent.cycle":"tab"' ${expectedConfig}
     grep -Fq '"agent.cycle.reverse":"shift+tab"' ${expectedConfig}
     grep -Fq '"session.tab.close":"none"' ${expectedConfig}

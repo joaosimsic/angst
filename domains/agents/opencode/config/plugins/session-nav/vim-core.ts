@@ -50,6 +50,7 @@ export type Action =
   | { type: "visualOperator"; operator: Operator }
   | { type: "clearSelection" }
   | { type: "session"; command: string }
+  | { type: "commandLine" }
   | { type: "help" }
   | { type: "noop" }
 
@@ -262,18 +263,14 @@ export function createEngine(mode: Mode = "insert") {
     const name = letter(key)
 
     if (isEscape(key)) {
-      if (state.pending || state.operator || state.count) {
-        state = resetPending(state)
-        return { state: { ...state }, actions: [actionMode("normal")], consume: true }
-      }
-      state = resetPending({ ...state, mode: "insert" })
-      return { state: { ...state }, actions: [actionMode("insert")], consume: true }
+      state = resetPending({ ...state, mode: "normal" })
+      return { state: { ...state }, actions: [], consume: true }
     }
 
     if (key.ctrl) {
       if (key.name === "c") {
-        state = resetPending({ ...state, mode: "insert" })
-        return { state: { ...state }, actions: [actionMode("insert")], consume: true }
+        state = resetPending({ ...state, mode: "normal" })
+        return { state: { ...state }, actions: [], consume: true }
       }
       if (key.name === "r") {
         state = resetPending(state)
@@ -343,8 +340,6 @@ export function createEngine(mode: Mode = "insert") {
       return { state: { ...state }, actions, consume: true }
     }
 
-    if (normalizedName(key) === "return") return finish([actionMode("insert")])
-
     if (name === "i") return finish([{ type: "insert", at: shifted(key) ? "lineStart" : "cursor" }])
     if (name === "a") return finish([{ type: "insert", at: shifted(key) ? "lineEnd" : "after" }])
     if (name === "o") return finish([{ type: "insert", at: shifted(key) ? "openAbove" : "openBelow" }])
@@ -366,9 +361,7 @@ export function createEngine(mode: Mode = "insert") {
     if (name === "p") return finish([{ type: "paste", count, before: shifted(key) }])
     if (name === "u") return finish([{ type: "undo" }])
     if (name === "?") return finish([{ type: "help" }])
-    if (key.name === ":" || (key.shift && name === ";")) {
-      return finish([{ type: "session", command: "command.palette.show" }, actionMode("insert")])
-    }
+    if (key.name === ":" || (key.shift && name === ";")) return finish([{ type: "commandLine" }])
 
     return finish([])
   }
@@ -384,8 +377,8 @@ export function createEngine(mode: Mode = "insert") {
     }
 
     if (key.ctrl && key.name === "c") {
-      state = resetPending({ ...state, mode: "insert" })
-      return { state: { ...state }, actions: [actionMode("insert"), { type: "clearSelection" }], consume: true }
+      state = resetPending({ ...state, mode: "normal" })
+      return { state: { ...state }, actions: [{ type: "clearSelection" }], consume: true }
     }
 
     if (state.pending === "g") {

@@ -618,6 +618,8 @@ export class VimPrompt {
       }
       case "session":
         return { handled: this.dispatch(action.command) }
+      case "commandLine":
+        return { handled: false }
       case "help":
         return { handled: true }
       case "noop":

@@ -2,7 +2,7 @@ import { createEngine, type Action, type Key } from "./vim-core.ts"
 import { ChatVisual } from "./vim-chat.ts"
 import { copyText } from "./vim-clipboard.ts"
 import { CopyVisual } from "./vim-copy.ts"
-import { publishMode, type VimMode } from "./vim-mode.ts"
+import { publishCommand, publishMode, type VimMode } from "./vim-mode.ts"
 import { VimPrompt, getPromptTarget } from "./vim-prompt.ts"
 
 type KeyEvent = Key
@@ -51,7 +51,7 @@ type Context = {
   }
 }
 
-const HELP = "VIM: i insert · v visual/turn · gg/G top/bottom · ctrl+d/u half page · n/N message"
+const HELP = "VIM: i insert · v visual/turn · gg/G top/bottom · ctrl+d/u half page · n/N message · :q quit"
 
 const LETTERS = "abcdefghijklmnopqrstuvwxyz".split("")
 const SHIFTED_LETTERS = LETTERS.map((key) => `shift+${key}`)
@@ -72,6 +72,8 @@ const SPECIAL = [
   "tab",
   "shift+tab",
   "space",
+  "backspace",
+  "delete",
 ]
 const KEYS = [...new Set([...LETTERS, ...SHIFTED_LETTERS, ...DIGITS, ...PUNCTUATION, ...SPECIAL])].join(",")
 
@@ -99,7 +101,15 @@ export function createSessionNavPlugin() {
 
       let mode: VimMode = "insert"
       let activeKey: string | undefined
+      let commandLine: string | undefined
       publishMode("insert")
+      publishCommand(null)
+
+      const setCommandLine = (value: string | undefined) => {
+        commandLine = value
+        publishCommand(value ?? null)
+        context.renderer.requestRender?.()
+      }
 
       const currentRoute = (): Route | undefined => context.ui.router.current()
 
@@ -197,8 +207,10 @@ export function createSessionNavPlugin() {
 
       const setMode = (next: VimMode) => {
         mode = next
-        engine.setMode(next === "visual-chat" || next === "visual-copy" ? "visual" : next)
+        const engineMode = next === "visual-chat" || next === "visual-copy" ? "visual" : next === "command" ? "normal" : next
+        engine.setMode(engineMode)
         publishMode(next)
+        if (next !== "command" && commandLine !== undefined) setCommandLine(undefined)
         if (next !== "visual-chat") chat.cancel()
         if (next !== "visual-copy") copyVisual.cancel()
         if (next === "insert" || next === "normal") controller.clearSelection()
@@ -211,6 +223,11 @@ export function createSessionNavPlugin() {
         setMode("insert")
         controller.reset()
         context.renderer.requestRender?.()
+      }
+
+      const openCommand = () => {
+        setCommandLine("")
+        setMode("command")
       }
 
       const apply = (actions: readonly Action[]) => {
@@ -263,6 +280,9 @@ export function createSessionNavPlugin() {
               setMode(result.mode ?? "insert")
               break
             }
+            case "commandLine":
+              openCommand()
+              break
             case "help":
               toast(HELP, 8000)
               break
@@ -273,7 +293,80 @@ export function createSessionNavPlugin() {
         }
       }
 
+      const appendCommand = (key: KeyEvent) => {
+        const printable = !key.ctrl && !key.meta && !key.super && !key.hyper
+        const sequence = printable && typeof key.sequence === "string" ? key.sequence : undefined
+        let text: string | undefined
+        if (sequence && Array.from(sequence).length === 1 && sequence >= " " && sequence !== "\x7f") text = sequence
+        else if (printable && key.name === "space") text = " "
+        else if (printable && key.name.length === 1) text = key.name
+        if (!text) return false
+        setCommandLine((commandLine ?? "") + text)
+        return true
+      }
+
+      const handleCommandKey = (key: KeyEvent): boolean => {
+        if (!canContinue()) {
+          exit()
+          return false
+        }
+        if (isEscape(key)) {
+          setMode("normal")
+          return true
+        }
+        const name = key.name === "enter" ? "return" : key.name === "esc" ? "escape" : key.name
+        if (name === "return") {
+          const input = (commandLine ?? "").trim()
+          if (!input) {
+            setMode("normal")
+            return true
+          }
+          if (input === "q" || input === "q!") {
+            setMode("normal")
+            runSession("app.exit")
+            return true
+          }
+          toast(`Unknown command: :${input}`, 2500, "warning")
+          setMode("normal")
+          return true
+        }
+        if (name === "backspace") {
+          const chars = Array.from(commandLine ?? "")
+          chars.pop()
+          setCommandLine(chars.join(""))
+          return true
+        }
+        if (name === "delete" || key.ctrl || key.meta || key.super || key.hyper) return true
+        appendCommand(key)
+        return true
+      }
+
+      const handleCtrlC = (): boolean => {
+        if (mode === "command") {
+          setMode("normal")
+          return true
+        }
+        if (mode === "visual-chat" || mode === "visual-copy") {
+          setMode("normal")
+          return true
+        }
+        if (mode === "insert") {
+          if (canEnter()) {
+            activeKey = routeKey()
+            setMode("normal")
+          }
+          return true
+        }
+        const target = prompt()
+        if (target && target.plainText.length > 0) runSession("prompt.clear")
+        setMode("normal")
+        return true
+      }
+
       const handleKey = (key: KeyEvent): boolean => {
+        if (key.ctrl && key.name === "c") return handleCtrlC()
+        if (mode === "command") return handleCommandKey(key)
+
         if (mode === "visual-chat") {
           if (!canContinue()) {
             exit()
@@ -311,7 +404,7 @@ export function createSessionNavPlugin() {
         }
 
         if (mode === "insert") {
-          if (!isEscape(key) && !(key.ctrl && key.name === "c")) return false
+          if (!isEscape(key)) return false
           if (!canEnter()) return false
           activeKey = routeKey()
           setMode("normal")
@@ -348,15 +441,16 @@ export function createSessionNavPlugin() {
           if (!state.pending && !state.operator && !state.count && runSession("angst.tabHydra.open")) return true
         }
 
-        if (key.ctrl && key.name === "c") {
-          const target = prompt()
-          if (target && target.plainText.length > 0) {
-            engine.setMode("normal")
-            runSession("prompt.clear")
-            return true
-          }
-          exit()
-          return false
+        if (
+          mode === "normal" &&
+          key.name.toLowerCase() === "p" &&
+          !key.ctrl &&
+          !key.meta &&
+          !key.super &&
+          !key.hyper
+        ) {
+          engine.setMode("normal")
+          return runSession("prompt.paste")
         }
 
         const result = engine.handle(key)
@@ -392,9 +486,11 @@ export function createSessionNavPlugin() {
       return () => {
         offEvents.forEach((off) => off())
         activeKey = undefined
+        commandLine = undefined
         chat.cancel()
         copyVisual.cancel()
         controller.reset()
+        publishCommand(null)
         publishMode("insert")
       }
     },

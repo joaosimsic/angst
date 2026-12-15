@@ -49,6 +49,7 @@ let
     clipboard-write = allow
 
     keybind = ctrl+q=text:\x11
+    keybind = performable:ctrl+shift+v=paste_from_clipboard
   '';
 
   colorsText = ''
@@ -88,6 +89,9 @@ in
       )
       (requireInfix configText "notify-on-command-finish-action = bell"
         "ghostty command-finish should ring the bell"
+      )
+      (requireInfix configText "keybind = performable:ctrl+shift+v=paste_from_clipboard"
+        "ghostty should forward image-only ctrl+shift+v to the application"
       )
     ];
   }

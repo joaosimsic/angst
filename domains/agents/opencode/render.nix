@@ -82,12 +82,14 @@ let
       mode = "system";
     };
     keybinds = {
+      "app.exit" = "none";
       "session.half.page.up" = "ctrl+u";
       "session.half.page.down" = "ctrl+d";
       "agent.cycle" = "tab";
       "agent.cycle.reverse" = "shift+tab";
       "terminal.toggle" = "none";
       "session.tab.close" = "none";
+      "prompt.paste" = "ctrl+v,ctrl+shift+v";
     };
     attention = {
       notifications = true;
