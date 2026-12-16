@@ -9,9 +9,14 @@
 let
   cfg = config.domains.audio.easyeffects;
   preset = import ./preset.nix;
+  presetEarbuds = import ./preset-earbuds.nix;
 
   presetJson = builtins.toJSON {
     output = preset;
+  };
+
+  presetEarbudsJson = builtins.toJSON {
+    output = presetEarbuds;
   };
 
   nixPackage = pkgs.easyeffects;
@@ -21,6 +26,7 @@ in
     if hostname == "mint" then
       {
         xdg.configFile."easyeffects/output/angst.json".text = presetJson;
+        xdg.configFile."easyeffects/output/angst-earbuds.json".text = presetEarbudsJson;
 
         xdg.configFile."autostart/easyeffects.desktop".text = ''
           [Desktop Entry]
