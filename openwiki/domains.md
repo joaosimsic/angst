@@ -128,7 +128,7 @@ syncs nothing. The wrapper bakes the list into `ANGST_PROJECTS_ONLY`; the same d
 works on `nixos` and home-only hosts (a `projects` specialArg is threaded through both
 builders).
 
-Per-registry-project sync: `mkdir -p ~/projects` (0755) → clone-if-missing into `~/projects/<name>` (no auto-pull, no hooks, no `.gitignore` edits — clones are never modified) → `.env` materialized/refreshed hash-tracked via `~/.secrets/projects/<name>.env.sha256`. A locally-edited `.env` is never clobbered: `sync` marks it `stale` and prints a redacted (key-name-only) diff, exiting non-zero. Missing keys/tarballs, no network, or decrypt errors skip with a warning and exit 0 — nothing fails a build or boot. The repo store only changes via the `vault` edit flow (then commit). See [Secrets — Project store](secrets.md#project-store) for the age/key flow.
+Per-registry-project sync: `mkdir -p ~/projects` (0755) → clone-if-missing into `~/projects/<name>` (no auto-pull, no hooks, no `.gitignore` edits — clones are never modified) → `.env` materialized/refreshed hash-tracked via `~/.secrets/projects/<name>.env.sha256`. A locally-edited `.env` is never clobbered: `sync` marks it `stale`, prints a redacted (key-name-only) diff, and exits 0. Missing keys/tarballs, no network, or decrypt errors skip with a warning and exit 0 — nothing fails a build or boot. The repo store only changes via the `vault` edit flow (then commit). See [Secrets — Project store](secrets.md#project-store) for the age/key flow.
 
 ### `wm/i3`
 

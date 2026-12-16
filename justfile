@@ -125,6 +125,10 @@ remote-sunshine-secret name="nixos" scope="personal":
       git add "secrets/sunshine/{{ name }}.age"; \
       echo "Sunshine credentials encrypted at secrets/sunshine/{{ name }}.age"
 
+# Run on Mint: enable zram, tune swappiness, limit nix-daemon build cores.
+mint-provision-system:
+    sudo bash hosts/personal/mint/system-setup.sh
+
 # Run on Mint: activate home config, install Tailscale, enroll with the mint auth key.
 remote-mint-bootstrap:
     just hm-switch mint

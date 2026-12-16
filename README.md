@@ -188,7 +188,7 @@ Two layers, with the repo store as committed, age-encrypted tarballs (now under 
 - **Env handling** — working-store `.env` is materialized/refreshed hash-tracked via a
   sidecar (`~/.secrets/projects/<name>.env.sha256`). A locally-edited `.env` is **never
   clobbered**: `sync` marks it `stale`, prints a redacted key-name-only diff, and exits
-  non-zero.
+  0 (same soft-fail policy as missing key/network).
 - **Resilient** — missing key, missing tarball, no network, or a decrypt error skips that
   project with a warning and exits 0; nothing fails a build or boot.
 - **Leak prevention (defense in depth)** — the repo store is always age-encrypted

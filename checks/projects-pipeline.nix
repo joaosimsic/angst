@@ -134,12 +134,14 @@ pkgs.runCommand "check-projects-pipeline"
       fail ".env not updated from store change"
     fi
 
-    echo "==> Locally-edited .env is not clobbered; sync exits non-zero..."
+    echo "==> Locally-edited .env is not clobbered; sync warns and exits 0..."
     printf 'PIPELINE_PERSONAL_KEY=local-edit\n' > "$root/$personal_name/.env"
     sync_rc=0
-    "$angst" projects sync || sync_rc=$?
-    if [ "$sync_rc" -ne 0 ] && grep -q 'PIPELINE_PERSONAL_KEY=local-edit' "$root/$personal_name/.env"; then
-      ok "stale .env preserved (sync rc=$sync_rc, local edit untouched)"
+    "$angst" projects sync 2>"$TMPDIR/stale.err" || sync_rc=$?
+    if [ "$sync_rc" -eq 0 ] \
+      && grep -q 'PIPELINE_PERSONAL_KEY=local-edit' "$root/$personal_name/.env" \
+      && grep -qF 'stale:' "$TMPDIR/stale.err"; then
+      ok "stale .env preserved (sync rc=$sync_rc, local edit untouched, stale warned)"
     else
       fail "stale .env handling broken: sync rc=$sync_rc"
     fi

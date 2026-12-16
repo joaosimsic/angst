@@ -1,6 +1,7 @@
 package projects
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -78,7 +79,9 @@ func cmdSync(args []string) int {
 				}
 			}
 			if err := syncEnv(s, id, m.Name); err != nil {
-				failed = true
+				if !errors.Is(err, errStale) {
+					failed = true
+				}
 			}
 		}
 	}
