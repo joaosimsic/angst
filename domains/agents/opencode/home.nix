@@ -70,7 +70,6 @@ in
           };
           Timer = {
             OnCalendar = "daily";
-            OnBootSec = "5min";
             Persistent = true;
             Unit = "opencode-prune.service";
           };

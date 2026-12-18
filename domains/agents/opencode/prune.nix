@@ -13,6 +13,7 @@ pkgs.writeShellApplication {
     gawk
     gnugrep
     jq
+    procps
     sqlite
   ];
   text = ''
@@ -28,17 +29,25 @@ pkgs.writeShellApplication {
       DB="$DATA/opencode.db"
     fi
 
+    has_active_clients() {
+      pgrep -af 'opencode' 2>/dev/null \
+        | grep -v -E 'opencode-prune|serve --service|pgrep' \
+        | grep -q 'opencode'
+    }
+
     now="$(date +%s)"
     cutoff_ms=$(( (now - OLDER_DAYS * 86400) * 1000 ))
 
     echo "opencode-prune: days=$OLDER_DAYS cutoff_ms=$cutoff_ms db=$DB" >&2
 
-    # Stop the shared service so VACUUM does not fight a live writer.
-    "$OPENCODE_BIN" service stop >/dev/null 2>&1 || true
+    # Stop the shared service only when no live clients will immediately respawn it.
+    if ! has_active_clients; then
+      "$OPENCODE_BIN" service stop >/dev/null 2>&1 || true
+    fi
 
+    count=0
     if [ -f "$DB" ]; then
       ids="$(sqlite3 "$DB" "PRAGMA busy_timeout=5000; SELECT id FROM session_v2 WHERE time_updated < $cutoff_ms;" 2>/dev/null || true)"
-      count=0
       if [ -n "''${ids:-}" ]; then
         while IFS= read -r sid; do
           [ -n "''${sid:-}" ] || continue
@@ -68,12 +77,16 @@ pkgs.writeShellApplication {
       find "$TMP_BASE" -mindepth 1 -mtime +"$OLDER_DAYS" -exec rm -rf {} + 2>/dev/null || true
     fi
 
-    # Reclaim freelist pages left by deletes; stop any service started by standalone cleanup first.
-    "$OPENCODE_BIN" service stop >/dev/null 2>&1 || true
-    if [ -f "$DB" ]; then
-      sqlite3 "$DB" "PRAGMA busy_timeout=5000; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null 2>&1 || true
-      sqlite3 "$DB" "PRAGMA busy_timeout=30000; VACUUM;" >/dev/null 2>&1 || true
-      sqlite3 "$DB" "PRAGMA journal_mode=WAL;" >/dev/null 2>&1 || true
+    # Reclaim freelist pages left by deletes only when idle (no active clients).
+    if [ -f "$DB" ] && [ "$count" -gt 0 ]; then
+      if has_active_clients; then
+        echo "opencode-prune: active opencode clients detected, skipping service stop and VACUUM" >&2
+      else
+        "$OPENCODE_BIN" service stop >/dev/null 2>&1 || true
+        sqlite3 "$DB" "PRAGMA busy_timeout=5000; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null 2>&1 || true
+        sqlite3 "$DB" "PRAGMA busy_timeout=30000; VACUUM;" >/dev/null 2>&1 || true
+        sqlite3 "$DB" "PRAGMA journal_mode=WAL;" >/dev/null 2>&1 || true
+      fi
     fi
 
     echo "opencode-prune: done" >&2
